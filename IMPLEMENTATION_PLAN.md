@@ -15,6 +15,12 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 | Phase 7 | `ergo-algorithms`, import/export, backups, Argon2id/RBAC/TLS security, Docker, CI & benchmarks | Not started | User approval required |
 | Phase 8 | FTS (BM25), exact & HNSW vector search, hybrid search, temporal `AS OF` & change streams | Not started | User approval required |
 | Phase 9 | Replication & clustering design finalization (RFC only until single-node durability proven) | Not started | User approval required |
+| Phase 10 | **ErgoTrace & ErgoWhy** (`ergo-trace`, `ergo-provenance`): execution tracing, step debugging, `WHY` / bounded `WHY NOT` | Not started | User approval required |
+| Phase 11 | **ErgoVersion** (`ergo-version`): commits, branches, CoW snapshots, diffs, 3-way merge | Not started | User approval required |
+| Phase 12 | **ErgoSim** (`ergo-simulation`): isolated delta overlays, failure sims, before/after analytics | Not started | User approval required |
+| Phase 13 | **ErgoLive** (`ergo-reactive`): commit-ordered reactive streams, bounded IVM, live graph UI | Not started | User approval required |
+| Phase 14 | **ErgoWasm & ErgoGuard** (`ergo-extension`, `ergo-constraints`): sandboxed Wasmtime UDFs & atomic structural constraints | Not started | User approval required |
+| Phase 15 | **ErgoProof** (`ergo-proof`): canonical hashing, Merkle snapshot/log proofs, Ed25519 signatures, offline verifier | Not started | User approval required |
 
 ## Phase 1: Config, Docs, and `.gitignore` (Complete)
 
@@ -68,3 +74,129 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 
 ### Phase 9: Experimental Replication & Clustering Design
 - Audit single-node durability results and finalize `docs/replication-design.md` RFC (WAL shipping, Raft consensus, sharding trade-offs, failure matrix).
+
+---
+
+## Differentiated Roadmap Phases (Phases 10–15)
+
+> **Entry Rule:** All Phases 10–15 depend on verified single-node storage, transactions, ErgoQL, SDK, server, and Studio foundations (Phases 2–8), plus the architectural prerequisites listed in [ARCHITECTURE.md](ARCHITECTURE.md#7-architectural-prerequisites-in-phases-29-for-phases-1015). Each phase requires explicit user approval before implementation and reuses existing crates rather than duplicating storage, planning, or UI infrastructure.
+
+### Phase 10 — ErgoTrace & ErgoWhy (`ergo-trace`, `ergo-provenance`)
+
+- **Crates:** `crates/ergo-trace`, `crates/ergo-provenance` (extends `ergo-executor`, `ergo-parser`, `ergo-planner`, `ergo-sdk`, `ergo-server`, `ergo-cli`, `studio/`).
+- **Scope:**
+  - Operator-level execution tracing via an optional, low-overhead `TraceSink` hook in `ergo-executor`.
+  - Interactive query debugging (step-next, operator/label/node breakpoints, intermediate row inspection, rewind within recorded buffer).
+  - Step-by-step traversal inspection with visited and rejected node/edge tracking.
+  - Bounded query trace recording (`max_trace_events`, `max_trace_bytes`) and deterministic replay against a pinned snapshot `read_ts`.
+  - Result provenance (`WHY` witness subgraphs/derivations) and **bounded** `WHY NOT` diagnostics attributing omissions to the first failing operator (label, predicate, join, missing edge, hop limit, `LIMIT`/`DISTINCT`).
+  - ErgoShell (`:trace`, `:step`, `:why`) and ErgoStudio interactive debugger & visited/rejected graph visualization.
+- **Prior Art:** Semiring provenance (Green et al., PODS 2007), *Why Not?* (Chapman & Jagadish, SIGMOD 2009), ProvSQL, Neo4j `PROFILE`.
+- **Acceptance Criteria:**
+  - Queries without tracing enabled show no functional change and minimal overhead (verified by benchmark delta threshold vs. baseline).
+  - `TRACE`, `WHY`, and bounded `WHY NOT` produce reproducible, exact explanations tied to real operator decisions (zero fabricated reasons).
+  - Unbounded `WHY NOT` requests terminate cleanly with an explicit bound error rather than scanning the entire database indefinitely.
+- **Tests & Edge Cases:**
+  - *Correctness:* Multi-hop match with filters/joins verifying `WHY` returns minimal witness edges; `WHY NOT` identifies exact failing stage for each omission class (label mismatch, property predicate, broken path, hop cap, `LIMIT`).
+  - *Edge cases:* Empty result set, self-loops & parallel edges (multiple alternative witnesses), 3-valued `NULL` predicates, cyclic graphs under variable-length hops, trace buffer overflow truncation flag (must never OOM or corrupt query output), cancelled traced query, replay after subsequent base mutations using pinned snapshot.
+  - *Benchmarks:* Criterion microbenchmark comparing traced vs. untraced execution on 10k/100k graphs (verifying untraced fast-path overhead stays within budget, e.g., < 3% latency regression) + trace memory footprint per 1k events.
+
+### Phase 11 — ErgoVersion (`ergo-version`)
+
+- **Crate:** `crates/ergo-version` (reuses temporal/snapshot abstractions, `ergo-transaction` commit hook, `ergo-sdk`, `ergo-server`, `ergo-cli`, `studio/`).
+- **Scope:**
+  - Immutable graph commits (content-hashed commit ID, parent pointers, author, timestamp, message, schema version).
+  - Named graph branches with atomic compare-and-swap ref updates and branch protection hooks.
+  - Copy-on-write graph snapshots storing deltas/layers under `data/versions/`, **strictly decoupled from WAL retention**.
+  - Name-normalized node, edge, and property-level diffs between any two commits/branches.
+  - Three-way structural merging (`LCA` + `ours` + `theirs`) with typed conflict detection and resolution (`ours`, `theirs`, `manual`, abort).
+  - Historical branch queries, commit history visualization in ErgoStudio, and configurable history retention/GC (protecting reachable branch heads).
+- **Prior Art:** Dolt (Prolly Trees), TerminusDB (append-only layer DAG), Noms, lakeFS.
+- **Acceptance Criteria:**
+  - Branch creation is near-constant time without copying base graph files.
+  - Truncating/rotating WAL segments never drops committed branches or version history.
+  - Conflicting concurrent branch edits never silently overwrite each other; unresolved conflicts block merge commit atomically.
+- **Tests & Edge Cases:**
+  - *Correctness:* Linear history, diamond merge with disjoint edits, conflicting property edits, delete-vs-modify conflicts, edge-endpoint deleted on one branch while new edge added on the other, rename/re-interned label IDs compared by UTF-8 name, GC preserving live branch roots while reclaiming unreachable orphaned commits.
+  - *Edge cases:* Fast-forward merge, empty commit diff, self-loop/parallel edge merge, crash during branch ref swap (atomic write + rename), merge violating Phase 14 structural constraint if enabled, cross-branch query isolation.
+  - *Benchmarks:* Branch creation latency, commit throughput overhead, diff latency proportional to delta size vs. total graph size on 10k/100k graphs, storage amplification factor over 100 incremental commits.
+
+### Phase 12 — ErgoSim (`ergo-simulation`)
+
+- **Crate:** `crates/ergo-simulation` (implements `OverlayGraphView` over `GraphSnapshotView`, reuses `ergo-algorithms`, `ergo-sdk`, `ergo-server`, `ergo-cli`, `studio/`).
+- **Scope:**
+  - Isolated copy-on-write in-memory graph overlays (`OverlayGraphView`) with memory caps.
+  - Hypothetical node/edge creation, deletion, label/property/weight overrides.
+  - Dependency failure simulations (knockout nodes/edges/subgraphs).
+  - Reachability comparisons, structural impact analysis, and before-and-after graph analytics (`PageRank`, WCC/SCC, shortest paths, degree deltas).
+  - Schema migration previews validating proposed constraint/type changes without modifying data.
+  - Side-by-side visual graph comparison in ErgoStudio (highlighting lost paths, newly isolated nodes, and metric shifts).
+- **Prior Art:** Hypothetical "what-if" database overlays, snapshot isolation branching analytics.
+- **Acceptance Criteria:**
+  - **Hard invariant:** Simulation execution can never invoke any write path on the base `StorageBackend` (enforced by trait typing and verified by post-simulation checksum/count equality).
+  - Before/after reports match running the same algorithm on a materialized copy of the mutated graph.
+- **Tests & Edge Cases:**
+  - *Correctness:* Exact match between `OverlayGraphView` algorithm outputs and a materialized reference clone across node knockouts, edge weight updates, added shortcut edges, and self-loops/parallel edges.
+  - *Edge cases:* Deleting a hub node with parallel edges and self-loops in overlay, adding a hypothetical edge connecting a base node to a hypothetical node, double-delete/re-add in overlay, negative weight rejection forwarded cleanly from Dijkstra, concurrent simulations over the same base snapshot without cross-talk, overlay memory cap exceeded.
+  - *Benchmarks:* Overlay creation time, traversal overhead factor (base vs. overlay at 0%, 1%, 10% delta density), before/after PageRank & reachability diff latency on 10k/100k graphs.
+
+### Phase 13 — ErgoLive (`ergo-reactive`)
+
+- **Crate:** `crates/ergo-reactive` (builds on Phase 8 commit-ordered mutation streams, `ergo-planner`, `ergo-sdk`, `ergo-server` WebSockets, `ergo-cli`, `studio/`).
+- **Scope:**
+  - Commit-ordered graph mutation streams with monotonic resume tokens (reusing Phase 8 backbone).
+  - Reactive graph queries and incremental materialized query results using signed delta multiplicities (`+1`/`-1`).
+  - Dependency-aware invalidation so unrelated label/type writes skip view updates.
+  - Backpressure policies (`PauseWithResync`, `DropOldest` with gap marker, `Disconnect`), per-subscription queue/memory limits, and RBAC ACLs.
+  - Restricted, **formally verifiable** initial query fragment (label filters, equality/range projections, 1-hop & bounded joins, `COUNT`/`SUM`/`MIN`/`MAX`, incremental degree & scoped connectivity) with explicit rejection of unsupported arbitrary queries.
+  - Live graph visualization in ErgoStudio consuming WebSocket delta frames.
+- **Prior Art:** Differential Dataflow (McSherry et al., CIDR 2013), DBSP (Budiu et al., VLDB 2023), Feldera, Materialize, Neo4j CDC, Memgraph triggers/streams.
+- **Acceptance Criteria:**
+  - After any sequence of commits, rollbacks, and deletes, every incremental materialized view equals **exact full recomputation** on the current snapshot.
+  - Rolled-back transactions emit zero delta events.
+  - Slow/stalled subscribers never block commit throughput or exhaust server memory.
+- **Tests & Edge Cases:**
+  - *Correctness:* Randomized `proptest` comparing incremental view state (insert, update, delete, rollback, self-loop, parallel edge) against full recomputation after every commit.
+  - *Edge cases:* Reconnect with valid resume token (zero missed or duplicated events), expired resume token (forces explicit resync marker), slow consumer backpressure eviction, empty-to-nonempty and nonempty-to-empty `MIN`/`MAX`/`AVG` aggregates, `NULL` value transitions, RBAC revocation disconnecting active subscriber, unsupported query pattern cleanly rejected.
+  - *Benchmarks:* End-to-end commit-to-subscriber p50/p95/p99 latency, delta processing throughput under 1k writes/sec with 10/100 active subscriptions, memory per live view, speedup vs. full recomputation on 10k/100k graphs.
+
+### Phase 14 — ErgoWasm & ErgoGuard (`ergo-extension`, `ergo-constraints`)
+
+- **Crates:** `crates/ergo-extension` (feature-gated `wasm-extensions`), `crates/ergo-constraints` (hooks into `ergo-transaction` `PreCommitValidator`, `ergo-algorithms`, `ergo-sdk`, `ergo-server`, `ergo-cli`, `studio/`).
+- **Scope:**
+  - **ErgoWasm:** Embedded **Wasmtime** runtime (keeping ErgoDB glue `unsafe_code = "forbid"`), UDF registration and custom graph algorithms, semantic version management, capability-based access manifest (no filesystem/network/env by default), instruction **fuel** metering, **`ResourceLimiter`** memory/table caps, and epoch timeout guard.
+  - **ErgoGuard:** Declarative structural constraints enforced **atomically inside the transaction commit critical section** (including under concurrent writers):
+    - Acyclicity (`ACYCLIC [:REL]`)
+    - Relationship cardinality (`min..max` per node label & rel type)
+    - Endpoint-label constraints (`(:Src)-[:REL]->(:Dst)`)
+    - Graph connectivity constraints (scoped reachability / no forbidden orphans)
+    - Structured **violation subgraph** reporting (offending nodes, edges, cycle path, constraint name).
+- **Prior Art:** Wasmtime (Bytecode Alliance), Wasm database UDFs, PG-Schema (Angles et al., SIGMOD 2023), W3C SHACL.
+- **Acceptance Criteria:**
+  - Runaway Wasm loops trap cleanly on fuel exhaustion without stalling host threads; memory-bomb modules fail allocation cleanly under `ResourceLimiter`.
+  - Concurrent conflicting writes that individually look valid on their snapshots (e.g., two concurrent edges closing a cycle or exceeding `max = 1` cardinality) cannot **both** commit — at least one aborts atomically with a structured violation subgraph.
+  - Failed Wasm extensions or constraint checks leave database state and indexes untouched.
+- **Tests & Edge Cases:**
+  - *ErgoWasm:* Infinite loop fuel trap, huge `memory.grow` rejection, unauthorized capability call denied (e.g. writing or reading forbidden label), invalid/corrupt `.wasm` rejected at register time, extension version upgrade & pinning, deterministic error propagation.
+  - *ErgoGuard:* Two-writer concurrent cycle creation (`A -> B` and `B -> A` racing), self-loop violating `ACYCLIC`, concurrent cardinality race (`max = 1` outgoing edge), `DETACH DELETE` dropping below `min = 1`, endpoint-label removal invalidating an existing incident edge, violation subgraph containing exact minimal cycle edges, constraint creation failing cleanly when existing graph violates it.
+  - *Benchmarks:* Wasm call invocation overhead (cold instantiate vs. pooled/cached module), fuel overhead per call, commit latency impact of `ACYCLIC`/cardinality/endpoint checks on 1k/10k/100k graphs.
+
+### Phase 15 — ErgoProof (`ergo-proof`)
+
+- **Crate:** `crates/ergo-proof` (depends only on `ergo-core` + audited crypto primitives such as SHA-256 and Ed25519; integrates with `ergo-sdk`, `ergo-server`, `ergo-cli`, `studio/`).
+- **Scope:**
+  - **Canonical Encoding v1** (independent of raw `Value::encode`): UTF-8 interned names, sorted labels/keys/entities, `-0.0` → `+0.0` normalization, finite checks, domain-separated SHA-256 hashing (`0x00` leaf / `0x01` interior per RFC 9162).
+  - Merkle-based authenticated graph snapshots and append-only tamper-evident commit history tree.
+  - Cryptographic **inclusion proofs** (node/edge/property membership) and **consistency proofs** (newer tree extends older tree without rewriting history).
+  - **Ed25519** signed database snapshot/tree heads (private key stored strictly outside graph data files).
+  - Offline verification CLI (`ergodb proof verify`) and ErgoStudio proof/signature inspector.
+  - Documented trust model & explicit non-goals (does not defend against a compromised host possessing the private key unless tree heads are externally anchored).
+- **Prior Art:** RFC 9162 (Certificate Transparency v2.0), immudb, Amazon QLDB (historical reference, AWS EOL), Tamassia authenticated data structures.
+- **Acceptance Criteria:**
+  - Two independent ErgoDB instances containing identical logical graphs (even with different insertion orders and different internal `u32` catalog IDs) produce **bit-for-bit identical Merkle roots**.
+  - Single-bit mutation anywhere in a proved entity, sibling hash, commit record, or signature fails offline verification deterministically.
+  - Offline verification succeeds with zero running server and zero private key (public key + proof bundle + pinned root only).
+- **Tests & Edge Cases:**
+  - *Correctness:* Inclusion proof verification for present & absent entities, consistency proofs across arbitrary tree sizes (powers of two, non-powers of two, empty graph, single-node graph), insertion-order invariance, catalog-ID independence, Ed25519 signature verification.
+  - *Edge cases:* `-0.0` vs `+0.0` hashing identically, second-preimage attack rejection (domain separation `0x00` vs `0x01`), truncated/reordered proof path rejection, wrong-key signature rejection, tampered historical commit detection, key-not-in-data-dir hygiene check, large property/overflow blob canonical hashing.
+  - *Benchmarks:* Canonical snapshot Merkle-root build time (1k/10k/100k nodes & edges), incremental root update latency per commit, proof generation & offline verification latency, proof byte size vs. `O(log N)`.
