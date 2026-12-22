@@ -6,8 +6,8 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 
 | Phase | Scope | Status | Gate |
 | --- | --- | --- | --- |
-| Phase 1 | Config, docs, and `.gitignore` (repository audit & foundation) | Complete | Awaiting approval for Phase 2 |
-| Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Not started | User approval required |
+| Phase 1 | Config, docs, and `.gitignore` (repository audit & foundation) | Complete | Pushed (`cfac621`) |
+| Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Complete | Awaiting approval for Phase 3 |
 | Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Not started | User approval required |
 | Phase 4 | `ergo-index`, `ergo-parser`, `ergo-planner`, `ergo-executor`, ErgoQL & `EXPLAIN`/`PROFILE` | Not started | User approval required |
 | Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | User approval required |
@@ -27,11 +27,12 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 
 ## Upcoming Phases (Requires Approval Before Each Phase)
 
-### Phase 2: Workspace, Graph Model & Native Storage Engine
-- Initialize virtual `Cargo.toml` workspace (Rust 2024 edition pending confirmation; `unsafe_code = "forbid"`).
-- Implement `ergo-core`: IDs, native 12-variant `Value` (deterministic `total_cmp`, canonical `-0.0`/`NaN` hashing, `Arc`-shared blobs), graph records, errors (`thiserror`), spans, config, `GraphSnapshotView`.
-- Implement `ergo-storage`: `StorageBackend` trait, `InMemoryStorage`, `PagedStorage`, 32-byte CRC32 page headers, Clock/LRU-2 buffer pool, doubly-linked outgoing/incoming edge chains, slotted + overflow property pages with optional dedup, `File::try_lock()`, atomic manifest updates, integrity verifier, compaction.
-- Edge-case & E2E verification: reference-graph `proptest`, self-loops, parallel edges, `FLOAT` edge cases, bit-flip corruption detection, dual-open lock contention on Windows NTFS.
+### Phase 2: Workspace, Graph Model & Native Storage Engine (Complete)
+- [x] Initialize virtual `Cargo.toml` workspace (Rust 2024 edition, `msrv = "1.89.0"`, `unsafe_code = "forbid"`, strict clippy lints).
+- [x] Implement `ergo-core`: IDs (`NodeId`, `EdgeId`, `PropertyId`, `LabelId`, `RelTypeId`, `PropKeyId`, `TxnId`, `Lsn`, `PageId`), native 12-variant `Value` (`total_cmp`, canonical `-0.0`/`NaN` hashing, `Arc`-shared blobs, depth/size-guarded binary codec), graph records, errors (`thiserror`), spans, config, `GraphSnapshotView`.
+- [x] Implement `ergo-storage`: `StorageBackend` trait, `InMemoryStorage`, `PagedStorage`, 32-byte CRC32 page headers, shared Clock-eviction buffer pool, doubly-linked outgoing/incoming edge chains, slotted + chained overflow property pages with deterministic `(crc32, len)` ref-counted dedup, `std::fs::File::try_lock()` exclusive locking, atomic 126-byte CRC32 manifest, `catalog.dat`, integrity verifier, and `properties.dat` compaction.
+- [x] Verified on `rustc 1.97.1` (MSVC via VS 18 Build Tools): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline -- -D warnings`, `cargo test --workspace --offline` (11/11 passed including `proptest`, corruption injection, overflow dedup/compaction, and cross-process locking), and `cargo build --workspace --release --offline`.
+- **Known Phase 2 note:** `PagedStorage` performs direct auto-committed writes; WAL, atomic multi-entity transactions, snapshot isolation, checkpointing, and crash recovery are scheduled for Phase 3 (`ergo-transaction`).
 
 ### Phase 3: Transactions, WAL & Crash Recovery
 - Implement `ergo-transaction`: `TxnId`, `Lsn`, CRC32-framed segmented WAL, durability policies (`sync`, `batch_sync`, `none`), no-steal write-set buffering, snapshot isolation, first-committer-wins conflict detection, read-only & timeout enforcement, checkpointing, idempotent redo recovery, `RecoveryTarget` trait.

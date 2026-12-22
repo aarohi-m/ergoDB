@@ -5,8 +5,9 @@
 Audited on `2026-12-22`:
 
 - Local workspace (`ergoDB`) and remote `https://github.com/aarohi-m/ergoDB.git` contained **no commits, branches, tags, `Cargo.toml`, source files, or tests**.
-- Phase 1 establishes configuration files (`.gitignore`, `.editorconfig`, `rustfmt.toml`, `clippy.toml`, `ergodb.example.toml`) and architectural documentation only. No Rust crates or frontend code exist yet.
-- Verified local environment: Windows 11 Home (x86_64), Intel Core i5-1235U (12 logical cores), 15.69 GiB RAM, Rust `1.97.1` (`stable-x86_64-pc-windows-msvc` with `clippy`, `rustfmt`, `rust-src`), Node.js `v22.23.2`, Docker `28.5.1`.
+- Phase 1 established configuration files and architectural documentation (commit `cfac621`).
+- Phase 2 implemented the virtual `Cargo.toml` workspace (Rust 2024 edition, `unsafe_code = "forbid"`), `ergo-core` (12-variant `Value`, graph model, errors, config, spans, `GraphSnapshotView`), and `ergo-storage` (`InMemoryStorage` and `PagedStorage` behind `StorageBackend`, CRC32 paged I/O, Clock buffer pool, doubly-linked adjacency lists, slotted + overflow property store with ref-counted dedup, `File::try_lock()`, atomic manifest, integrity checker, compaction). All Phase 2 fmt, clippy, unit, integration, proptest, corruption, cross-process locking, and release-build checks passed.
+- Verified local environment: Windows 11 Home (x86_64), Intel Core i5-1235U (12 logical cores), 15.69 GiB RAM, Rust `1.97.1` (`stable-x86_64-pc-windows-msvc` linked via VS 18 Build Tools `vcvars64.bat`, with `clippy`, `rustfmt`, `rust-src`), Node.js `v22.23.2`, Docker `28.5.1`.
 
 ## 2. Design Principles
 
