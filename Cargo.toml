@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/ergo-core",
     "crates/ergo-storage",
+    "crates/ergo-transaction",
 ]
 
 [workspace.package]
@@ -25,6 +26,7 @@ panic = "warn"
 [workspace.dependencies]
 ergo-core = { path = "crates/ergo-core" }
 ergo-storage = { path = "crates/ergo-storage" }
+ergo-transaction = { path = "crates/ergo-transaction" }
 
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }

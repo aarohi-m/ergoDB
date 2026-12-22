@@ -7,8 +7,8 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 | Phase | Scope | Status | Gate |
 | --- | --- | --- | --- |
 | Phase 1 | Config, docs, and `.gitignore` (repository audit & foundation) | Complete | Pushed (`cfac621`) |
-| Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Complete | Awaiting approval for Phase 3 |
-| Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Not started | User approval required |
+| Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Complete | Pushed (`57d29fb`) |
+| Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Complete | Awaiting approval for Phase 4 |
 | Phase 4 | `ergo-index`, `ergo-parser`, `ergo-planner`, `ergo-executor`, ErgoQL & `EXPLAIN`/`PROFILE` | Not started | User approval required |
 | Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | User approval required |
 | Phase 6 | `studio/` (ErgoStudio Next.js + Monaco + Sigma.js + Recharts + Playwright E2E) | Not started | User approval required |
@@ -40,9 +40,11 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 - [x] Verified on `rustc 1.97.1` (MSVC via VS 18 Build Tools): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline -- -D warnings`, `cargo test --workspace --offline` (11/11 passed including `proptest`, corruption injection, overflow dedup/compaction, and cross-process locking), and `cargo build --workspace --release --offline`.
 - **Known Phase 2 note:** `PagedStorage` performs direct auto-committed writes; WAL, atomic multi-entity transactions, snapshot isolation, checkpointing, and crash recovery are scheduled for Phase 3 (`ergo-transaction`).
 
-### Phase 3: Transactions, WAL & Crash Recovery
-- Implement `ergo-transaction`: `TxnId`, `Lsn`, CRC32-framed segmented WAL, durability policies (`sync`, `batch_sync`, `none`), no-steal write-set buffering, snapshot isolation, first-committer-wins conflict detection, read-only & timeout enforcement, checkpointing, idempotent redo recovery, `RecoveryTarget` trait.
-- Edge-case & E2E verification: torn/truncated WAL tail, bit-flipped payload, oversized `payload_len` rejection, interrupted checkpoint marker, real subprocess `Child::kill()` crash-recovery test verifying committed survive, uncommitted vanish, and indexes match.
+### Phase 3: Transactions, WAL & Crash Recovery (Complete)
+- [x] Prerequisite hooks added: `GraphSnapshotView` expanded with `all_edge_ids`, `get_node`, and `get_edge`; `BufferPool` and `PagedStorage` now propagate real `Lsn` values (`set_current_lsn`, `node_page_lsn`, `persist_checkpoint`).
+- [x] Implement `ergo-transaction` (depends only on `ergo-core`): `TxnMode`, `TxnState`, `IsolationLevel::SnapshotIsolation`, `TxnConfig`, CRC32-framed binary `WalFrame`/`WalPayload` (`ERGW` v1), segmented `WalWriter`/`WalReader` (`wal_<seg:016x>.log`, rotation, oversized-frame safety, non-monotonic LSN & torn-tail truncation, `FormatVersionMismatch` protection), atomic `CheckpointMeta` (`ERCK` v1), `TxnWriteSet` (no-steal buffering), `ConflictTracker` (First-Committer-Wins), `VersionStore` (Snapshot Isolation + GC), `TxnManager` (timeout enforcement, `Sync`/`BatchSync`/`None` durability), `recover_wal`, and extension hooks (`TxnApplier`, `RecoveryTarget`, `PreCommitValidator`, `CommitListener`).
+- [x] Verified on `rustc 1.97.1` (MSVC via VS 18 Build Tools): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline -- -D warnings`, `cargo test --workspace --offline` (18/18 passed including 8-thread `Barrier` FCW race, WAL fault injection, interrupted checkpoint, non-monotonic LSN, and real subprocess `Child::kill()` recovery into `PagedStorage` + post-recovery commit & checkpoint), and `cargo build --workspace --release --offline`.
+- **Known Phase 3 limits:** Guarantees cover Snapshot Isolation (write skew possible across disjoint write sets), atomic commit at the `ergo-transaction` layer, and WAL crash recovery; binding secondary indexes (`ergo-index`) and ErgoQL execution into `ErgoDb` comes in Phases 4–5.
 
 ### Phase 4: Indexing, Constraints, ErgoQL, Planner & Executor
 - Implement `ergo-index`: primary ID, label, edge-type, hash equality, paged B+Tree range, composite, vertex-centric adjacency indexes, uniqueness/required-property constraints, statistics, rebuild & consistency verifier.

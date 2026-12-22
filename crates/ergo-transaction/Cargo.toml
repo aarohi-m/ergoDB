@@ -1,0 +1,24 @@
+[package]
+name = "ergo-transaction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Snapshot-isolated transactions, CRC32-framed segmented WAL, checkpointing, and crash recovery for ErgoDB"
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+chrono.workspace = true
+crc32fast.workspace = true
+ergo-core.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+ergo-storage.workspace = true
+tempfile.workspace = true

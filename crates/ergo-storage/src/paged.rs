@@ -189,6 +189,43 @@ impl PagedStorage {
         self.state.lock().manifest.clone()
     }
 
+    /// Sets the ambient WAL LSN stamped onto pages modified during commit/redo.
+    pub fn set_current_lsn(&self, lsn: ergo_core::Lsn) {
+        self.pool.set_current_lsn(lsn);
+    }
+
+    /// Returns the `page_lsn` stored on the page backing `node_id`, if present on disk/pool.
+    pub fn node_page_lsn(&self, id: NodeId) -> Result<Option<ergo_core::Lsn>> {
+        let _state = self.state.lock();
+        let (page_id, _) = crate::node_store::node_location(self.pool.page_size(), id)?;
+        if page_id.get() >= self.pool.page_count(FileKind::Nodes) {
+            return Ok(None);
+        }
+        let lsn = self
+            .pool
+            .with_page(FileKind::Nodes, page_id, |page| Ok(page.page_lsn()))?;
+        Ok(Some(lsn))
+    }
+
+    /// Flushes and syncs all dirty data pages and atomically advances manifest checkpoint state.
+    pub fn persist_checkpoint(
+        &self,
+        checkpoint_lsn: ergo_core::Lsn,
+        next_txn_id: TxnId,
+    ) -> Result<()> {
+        let mut state = self.state.lock();
+        if state.read_only {
+            return Err(ErgoError::ReadOnly);
+        }
+        if checkpoint_lsn.get() > state.manifest.checkpoint_lsn.get() {
+            state.manifest.checkpoint_lsn = checkpoint_lsn;
+        }
+        if next_txn_id.get() > state.manifest.next_txn_id.get() {
+            state.manifest.next_txn_id = next_txn_id;
+        }
+        self.flush_inner(&mut state, true)
+    }
+
     /// Helper to materialize a `NodeRecord` from a raw node slot.
     fn materialize_node(&self, state: &PagedState, slot: RawNodeSlot) -> Result<NodeRecord> {
         let label_bytes = state.prop_store.read_blob(&self.pool, slot.labels_ptr)?;

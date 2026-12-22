@@ -47,6 +47,7 @@ struct PoolInner {
     capacity: usize,
     page_size: usize,
     read_only: bool,
+    current_lsn: Lsn,
     pagers: [Pager; 3],
     logical_page_counts: [u64; 3],
     frames: Vec<Option<Frame>>,
@@ -184,6 +185,7 @@ impl BufferPool {
                 capacity: capacity_pages,
                 page_size,
                 read_only,
+                current_lsn: Lsn(0),
                 pagers: [nodes, edges, properties],
                 logical_page_counts,
                 frames,
@@ -201,6 +203,17 @@ impl BufferPool {
     #[must_use]
     pub fn page_size(&self) -> usize {
         self.inner.lock().page_size
+    }
+
+    /// Sets the ambient WAL LSN stamped onto pages modified during commit/redo.
+    pub fn set_current_lsn(&self, lsn: Lsn) {
+        self.inner.lock().current_lsn = lsn;
+    }
+
+    /// Returns the ambient WAL LSN currently configured on this buffer pool.
+    #[must_use]
+    pub fn current_lsn(&self) -> Lsn {
+        self.inner.lock().current_lsn
     }
 
     /// Logical page count for `file` (includes newly allocated pages still dirty in memory).
@@ -227,6 +240,7 @@ impl BufferPool {
                 page_id: reused,
             })?;
             let page_size = inner.page_size;
+            let current_lsn = inner.current_lsn;
             let frame = inner.frames[slot]
                 .as_mut()
                 .ok_or_else(|| ErgoError::Corruption("missing buffer pool frame".into()))?;
@@ -237,7 +251,11 @@ impl BufferPool {
                 )));
             }
             let next_free = frame.page.free_next();
-            frame.page = Page::new(page_size, reused, page_type);
+            let mut new_page = Page::new(page_size, reused, page_type);
+            if current_lsn.get() > 0 {
+                new_page.set_page_lsn(current_lsn);
+            }
+            frame.page = new_page;
             frame.dirty = true;
             frame.referenced = true;
             *free_head = next_free;
@@ -245,7 +263,10 @@ impl BufferPool {
         }
 
         let new_id = PageId(inner.logical_page_counts[file.idx()]);
-        let page = Page::new(inner.page_size, new_id, page_type);
+        let mut page = Page::new(inner.page_size, new_id, page_type);
+        if inner.current_lsn.get() > 0 {
+            page.set_page_lsn(inner.current_lsn);
+        }
         let key = FrameKey {
             file,
             page_id: new_id,
@@ -273,6 +294,7 @@ impl BufferPool {
         }
         let slot = inner.ensure_loaded(FrameKey { file, page_id })?;
         let page_size = inner.page_size;
+        let current_lsn = inner.current_lsn;
         let frame = inner.frames[slot]
             .as_mut()
             .ok_or_else(|| ErgoError::Corruption("missing buffer pool frame".into()))?;
@@ -283,6 +305,9 @@ impl BufferPool {
         }
         let mut free_page = Page::new(page_size, page_id, PageType::Free);
         free_page.set_free_next(*free_head);
+        if current_lsn.get() > 0 {
+            free_page.set_page_lsn(current_lsn);
+        }
         frame.page = free_page;
         frame.dirty = true;
         frame.referenced = true;
@@ -321,14 +346,16 @@ impl BufferPool {
             return Err(ErgoError::ReadOnly);
         }
         let slot = inner.ensure_loaded(FrameKey { file, page_id })?;
+        let current_lsn = inner.current_lsn;
         let frame = inner.frames[slot]
             .as_mut()
             .ok_or_else(|| ErgoError::Corruption("missing buffer pool frame".into()))?;
         frame.pinned = true;
         let res = f(&mut frame.page);
         if res.is_ok() {
-            if lsn.get() > frame.page.page_lsn().get() {
-                frame.page.set_page_lsn(lsn);
+            let effective_lsn = if lsn.get() > 0 { lsn } else { current_lsn };
+            if effective_lsn.get() > frame.page.page_lsn().get() {
+                frame.page.set_page_lsn(effective_lsn);
             }
             frame.dirty = true;
         }

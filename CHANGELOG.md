@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Phase 3: `ergo-transaction` crate — `TxnId`/`Lsn` segmented CRC32-framed WAL (`wal_<seg:016x>.log`), `CheckpointMeta` (`ERCK` v1), durability policies (`Sync`/`BatchSync`/`None`), no-steal write-set buffering, MVCC `VersionStore` Snapshot Isolation with GC, First-Committer-Wins `ConflictTracker`, read-only & timeout enforcement, `PreCommitValidator` / `CommitListener` / `RecoveryTarget` / `TxnApplier` hooks, `recover_wal` with torn-tail truncation and version-mismatch protection, plus fault-injection and real subprocess `Child::kill()` crash-recovery tests.
+- Phase 3 prerequisites: extended `ergo-core::GraphSnapshotView` (`all_edge_ids`, `get_node`, `get_edge`) and wired real `Lsn` stamping + `persist_checkpoint` into `ergo-storage`.
 - Phase 2: Cargo workspace (`Cargo.toml`, `Cargo.lock`) with Rust 2024 edition and `unsafe_code = "forbid"`.
 - Phase 2: `ergo-core` crate — typed IDs, native 12-variant `Value` (canonical `Eq`/`Ord`/`Hash`, bounded binary codec), graph entities & patches, `GraphSnapshotView`, `ErgoError`/`ErrorCode`, `SourceSpan`, `DbConfig`, schema & telemetry types, plus unit/proptest suite.
 - Phase 2: `ergo-storage` crate — `StorageBackend` trait, `InMemoryStorage`, `PagedStorage` (`LOCK`, atomic 126-byte CRC32 `manifest`, `nodes.dat`, `edges.dat`, `properties.dat`, `indexes/catalog.dat`), Clock-eviction shared buffer pool, doubly-linked outgoing/incoming edge adjacency chains, slotted + chained overflow property pages with deterministic `(crc32, len)` ref-counted dedup, `verify_integrity()`, and `compact()`, plus contract, corruption, cross-process locking, and reference-model `proptest` suites.

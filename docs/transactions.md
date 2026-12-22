@@ -1,6 +1,6 @@
-# ErgoDB Transaction & Durability Semantics (Draft — Phase 3)
+# ErgoDB Transaction & Durability Semantics
 
-> **Status:** Design specification. Guarantees documented here may only be claimed as verified after Phase 3 automated and crash-recovery tests pass.
+> **Status:** Core transaction manager, WAL, checkpointing, Snapshot Isolation (`VersionStore` + First-Committer-Wins), and crash recovery are implemented and verified in `ergo-transaction` (Phase 3). Integration with secondary indexes (`ergo-index`), ErgoQL execution (`ergo-executor`), and unified `ErgoDb` (`ergo-sdk`) is scheduled for Phases 4–5. Full ACID compliance is **not** claimed until integrated index + query + crash tests pass.
 
 ## Execution Model
 

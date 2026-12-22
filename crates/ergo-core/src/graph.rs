@@ -120,13 +120,23 @@ pub struct EdgePatch {
     pub remove_properties: Vec<PropKeyId>,
 }
 
-/// Read-only snapshot-consistent graph view consumed by native graph algorithms.
+/// Read-only snapshot-consistent graph view consumed by native graph algorithms,
+/// overlays, constraint validators, and proof builders.
 pub trait GraphSnapshotView {
     /// Returns all live node IDs visible in this snapshot.
     fn all_node_ids(&self) -> Result<Vec<NodeId>>;
 
+    /// Returns all live edge IDs visible in this snapshot.
+    fn all_edge_ids(&self) -> Result<Vec<EdgeId>>;
+
     /// Returns `true` if the node exists in this snapshot.
     fn contains_node(&self, id: NodeId) -> Result<bool>;
+
+    /// Fetches a live node record in this snapshot, or `Ok(None)` if absent.
+    fn get_node(&self, id: NodeId) -> Result<Option<NodeRecord>>;
+
+    /// Fetches a live edge record in this snapshot, or `Ok(None)` if absent.
+    fn get_edge(&self, id: EdgeId) -> Result<Option<EdgeRecord>>;
 
     /// Returns incident edges for `node_id` matching `direction` and optional relationship type.
     fn incident_edges(
