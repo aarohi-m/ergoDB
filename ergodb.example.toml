@@ -1,0 +1,92 @@
+# ErgoDB Reference Configuration
+# Copy to `ergodb.toml` and adjust for your environment.
+# Environment variables prefixed with `ERGODB_` override these values.
+# Never commit passwords, API keys, TLS private keys, or production tokens.
+
+[storage]
+# Directory containing manifest, nodes.dat, edges.dat, properties.dat, indexes/, wal/, snapshots/
+data_dir = "./data"
+# Storage backend mode: "persistent" | "in_memory"
+mode = "persistent"
+# Page size in bytes (power of two: 4096, 8192, 16384, or 32768)
+# Fixed at database initialization and validated against `manifest` on reopen.
+page_size = 8192
+# Maximum pages kept in the buffer pool (8192 * 16384 = 128 MiB)
+buffer_pool_pages = 16384
+# Reject write operations when opening read-only
+read_only = false
+
+[wal]
+# Durability policy:
+#   "sync"       - fsync/FlushFileBuffers before acknowledging COMMIT (default)
+#   "batch_sync" - opt-in group commit window (see batch_sync_ms)
+#   "none"       - opt-in non-durable volatile mode (tests/benchmarks only)
+durability = "sync"
+# Group commit window used only when durability = "batch_sync"
+batch_sync_ms = 5
+# Rotate WAL segment after reaching this size (default: 64 MiB)
+segment_size_bytes = 67108864
+# Maximum single WAL frame payload size accepted during decode/recovery (default: 64 MiB)
+max_frame_payload_bytes = 67108864
+# Trigger an automatic checkpoint after this many committed bytes since the last checkpoint
+checkpoint_threshold_bytes = 134217728
+
+[transactions]
+# Default timeout applied to interactive/explicit transactions
+default_timeout_ms = 30000
+# Enable serializable predicate checking (future opt-in; default is snapshot isolation)
+isolation = "snapshot"
+
+[query]
+# Maximum execution time for a single query
+timeout_ms = 30000
+# Soft memory budget per executing query (default: 256 MiB)
+max_memory_bytes = 268435456
+# Default safety cap on variable-length path expansion depth (e.g. *1..N)
+max_path_hops = 16
+# Maximum number of compiled query plans retained in cache
+plan_cache_entries = 512
+
+[server]
+# Loopback binding by default; remote binds require authentication enabled.
+host = "127.0.0.1"
+port = 7474
+# Port used by `ergodb studio`
+studio_port = 7475
+# Maximum concurrent HTTP/WebSocket connections
+max_connections = 256
+# Maximum HTTP request body size (default: 16 MiB)
+max_body_bytes = 16777216
+# Allowed CORS origins (exact origins only; avoid "*" when credentials are enabled)
+cors_allowed_origins = ["http://127.0.0.1:7475", "http://localhost:7475"]
+# Graceful shutdown drain period
+shutdown_timeout_ms = 10000
+
+[security]
+# Require authentication even on loopback if true; mandatory for non-loopback binds
+auth_required = false
+# Session token lifetime in seconds
+session_ttl_seconds = 3600
+# Per-client request rate limit (requests per second)
+rate_limit_rps = 100
+# Enable structured audit logging with sensitive-field redaction
+audit_log_enabled = true
+# Optional audit log path (empty logs to tracing subscriber)
+audit_log_path = ""
+
+[security.tls]
+enabled = false
+cert_path = ""
+key_path = ""
+
+[temporal]
+# Enable transaction-time historical version retention (Phase 8)
+enabled = false
+# Retention window in seconds (separate from WAL retention and crash recovery)
+retention_seconds = 604800
+
+[logging]
+# Filter directive compatible with tracing-subscriber EnvFilter
+level = "info"
+# Output format: "pretty" | "json"
+format = "pretty"

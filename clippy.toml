@@ -1,0 +1,29 @@
+# Clippy configuration for ErgoDB
+# Minimum supported Rust version supports edition 2024 and std::fs::File::try_lock.
+msrv = "1.89.0"
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 8
+type-complexity-threshold = 250
+doc-valid-idents = [
+  "ErgoDB",
+  "ErgoQL",
+  "ErgoShell",
+  "ErgoStudio",
+  "GraphML",
+  "GraphRAG",
+  "PageRank",
+  "BM25",
+  "HNSW",
+  "MVCC",
+  "WAL",
+  "LSN",
+  "OpenAPI",
+  "WebSocket",
+  "Argon2id",
+  "RBAC",
+  "TLS",
+  "JSONL",
+  "CSV",
+  "CRC32",
+  "ACID",
+]
