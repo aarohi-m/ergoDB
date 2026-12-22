@@ -7,7 +7,9 @@
 ## Planned Architecture
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'background': 'transparent', 'mainBkg': '#ffd6e7', 'primaryColor': '#ffd6e7', 'primaryBorderColor': '#f4a7c3', 'primaryTextColor': '#ffffff', 'lineColor': '#f4a7c3', 'edgeLabelBackground': 'transparent', 'clusterBkg': 'transparent'}}}%%
 flowchart LR
+  classDef default fill:#ffd6e7,fill-opacity:0.45,stroke:#f4a7c3,stroke-width:1.5px,color:#ffffff
   CLI["ErgoShell (CLI / TUI)"] --> SDK["ergo-sdk (ErgoDb)"]
   STUDIO["ErgoStudio (Next.js)"] -->|"REST + WebSocket"| SERVER["ergo-server (Axum)"]
   SERVER --> SDK
