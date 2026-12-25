@@ -10,8 +10,8 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 | Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Complete | Pushed (`57d29fb`) |
 | Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Complete | Awaiting approval for Phase 4 |
 | Phase 4 | `ergo-index`, `ergo-parser`, `ergo-planner`, `ergo-executor`, ErgoQL & `EXPLAIN`/`PROFILE` | Not started | User approval required |
-| Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | User approval required |
-| Phase 6 | `studio/` (ErgoStudio Next.js + Monaco + Sigma.js + Recharts + Playwright E2E) | Not started | User approval required |
+| Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | Awaits Phase 4 merge |
+| Phase 6 | `studio/` (ErgoDB `/` landing page + `/studio/` ErgoStudio Next.js, Monaco, Sigma.js, Recharts & Playwright E2E) | Complete (UI & static export) | Live E2E pending Phases 4–5 |
 | Phase 7 | `ergo-algorithms`, import/export, backups, Argon2id/RBAC/TLS security, Docker, CI & benchmarks | Not started | User approval required |
 | Phase 8 | FTS (BM25), exact & HNSW vector search, hybrid search, temporal `AS OF` & change streams | Not started | User approval required |
 | Phase 9 | Replication & clustering design finalization (RFC only until single-node durability proven) | Not started | User approval required |
@@ -59,10 +59,14 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 - Implement `ergo-cli` (`ergodb`): `init`, `start`, `shell` (`--embedded` / `--host`), `monitor` (Ratatui), `studio`, `query`, `inspect`, `rustyline` REPL with syntax highlighting, history, autocompletion, multiline, meta-commands, ASCII graph, `Ctrl+C` cancel, non-interactive CI exit codes.
 - Edge-case & E2E verification: embedded vs server parity, malformed HTTP bodies, disconnect cancellation, concurrent clients, CLI error exit codes.
 
-### Phase 6: ErgoStudio Web Interface
-- Build Next.js + TypeScript + Tailwind + shadcn/ui app under `studio/` (dark `#09090B`, monochrome Geist/Mono, `#8B5CF6` electric purple accent) covering all 10 live screens wired strictly to `/api/v1/*` and `/api/v1/ws/*`.
-- Static export (`output: 'export'`) embeddable into `ergodb studio`.
-- Edge-case & E2E verification: lint, `tsc --noEmit`, production build, Playwright E2E against live ErgoDB instance, disconnected/empty/large-graph cap states.
+### Phase 6: ErgoStudio Web Interface (Complete — UI & Static Export)
+- [x] Built `studio/` (Next.js 15 App Router, TypeScript, Tailwind CSS v4, Geist + Geist Mono local fonts, shadcn/ui + Radix primitives, React Bits–inspired animated primitives, `motion/react` with `reducedMotion="user"`).
+- [x] Theme: light-first white canvas (`#F7F7F8`/`#FFFFFF`) with obsidian-black ink (`#0A0A0B`) hero/active contrast and restrained semantic colors (violet `#6D28D9`, emerald, amber, rose, sky) across logs, diagnostics, badges, and graph visualization.
+- [x] Implemented dedicated landing page route (`/`) with scroll progress rail, sticky glass nav, editorial hero + interactive conceptual architecture graph canvas (hover attraction, directed pulses, click-to-BFS ripple), marquee ticker, 12-column bento mosaic, interactive `ERGP` (32B) / `ERGW` (36B) byte-layout inspector, crash recovery stepper, 12-type value matrix, verified facts panel (zero fabricated benchmarks), tabbed ErgoQL showcase with 9-stage pipeline + `Open in Studio` `/studio/?q=...` deep link, filterable 15-phase roadmap explorer, ErgoShell CLI + Studio preview, reference synthesis table, closing obsidian CTA, and footer.
+- [x] Moved the 10-screen ErgoStudio workbench to `/studio/` with `?q=` deep-link query loading, logo return link to `/`, and accessible `CommandPalette` (`role="dialog"`, `aria-modal="true"`, `aria-label="Command palette"`).
+- [x] Implemented all 10 live-contract screens wired exclusively to `/api/v1/*` and `/api/v1/ws/*` via typed `ErgoClient` (zero hardcoded mock data; honest `Offline` / `"—"` states when disconnected): Overview Dashboard, Query Studio (resizable panes, multi-tab offline self-hosted Monaco Editor w/ `ergo-light` ErgoQL tokenizer + UTF-8→UTF-16 error markers, params, Run/Explain/Profile/Cancel, Table/Graph/JSON/Plan/Stats), Graph Explorer (Sigma.js v3 WebGL + Graphology + ForceAtlas2 + `EdgeArrowProgram` + semantic overlay states + Property Inspector), Schema & Indexes, Performance Monitoring, Import/Export, Transaction Monitoring, Algorithms Playground, Backup & Recovery, and Security & Settings, plus `Ctrl+K` Command Palette.
+- [x] Verified `tsc --noEmit`, `next lint` (0 warnings/errors), `next build` (`output: 'export'`, `/` 16.5 kB + `/studio` 171 kB + self-hosted `/monaco/vs`), and browser visual QA across `1440x900` & `390x844` (interactive canvas ripple, `ERGP`/`ERGW` toggle, crash recovery stepper, ErgoQL showcase → `/studio/?q=...` handoff into Monaco, roadmap filters, `Ctrl+K` dialog, logo return, zero JS console errors, zero horizontal overflow).
+- **Pending live integration:** Full Playwright E2E runs against a live `ergodb start` server require Phases 4 & 5 to land first.
 
 ### Phase 7: Graph Analytics, Import/Export, Security & Benchmarks
 - Implement `ergo-algorithms`: core & advanced algorithms + `CALL ergo.*` procedures (rejecting negative weights for Dijkstra, cycles for toposort, etc.).

@@ -39,6 +39,7 @@ credentials.json
 /studio/.next/
 /studio/out/
 /studio/dist/
+/studio/public/monaco/
 /studio/coverage/
 /studio/playwright-report/
 /studio/test-results/
