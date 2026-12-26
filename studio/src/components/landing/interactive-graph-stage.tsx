@@ -1,297 +1,133 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Braces, CircuitBoard, Database, GitFork, HardDrive, Layers3, Play, RotateCcw, Workflow } from "lucide-react";
 
-interface SimNode {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  label: string;
-  color: string;
-  wave: number; // BFS pulse intensity 0..1
+const MODULES = [
+  { name: "Core engine", x: 50, y: 48, icon: Database, detail: "Shared property graph engine for embedded and server modes." },
+  { name: "ErgoQL", x: 20, y: 26, icon: Braces, detail: "Parses graph patterns and expressions into a query tree." },
+  { name: "Planner", x: 53, y: 17, icon: Workflow, detail: "Turns the query tree into operators you can inspect with EXPLAIN." },
+  { name: "Index", x: 81, y: 32, icon: GitFork, detail: "Helps find matching graph records without scanning them all." },
+  { name: "Snapshot", x: 20, y: 67, icon: Layers3, detail: "Gives a transaction a consistent view of the graph." },
+  { name: "Pages", x: 54, y: 79, icon: HardDrive, detail: "Stores graph records in checksummed pages on disk." },
+  { name: "WAL", x: 80, y: 70, icon: CircuitBoard, detail: "Records writes for recovery before a commit returns." },
+] as const;
+
+const LINKS = [[1, 2], [2, 0], [2, 3], [3, 0], [0, 4], [0, 5], [0, 6], [4, 6], [6, 5], [3, 5]] as const;
+
+function traverse(start: number) {
+  const hops = new Map([[start, 0]]);
+  const queue = [start];
+  for (const node of queue) {
+    for (const [a, b] of LINKS) {
+      const next = a === node ? b : b === node ? a : -1;
+      if (next < 0 || hops.has(next)) continue;
+      hops.set(next, hops.get(node)! + 1);
+      queue.push(next);
+    }
+  }
+  return hops;
 }
 
-interface SimEdge {
-  a: number;
-  b: number;
-  progress: number;
-  speed: number;
-}
-
-const NODE_DEFS: { label: string; color: string; x: number; y: number; r: number }[] = [
-  { label: "Node", color: "#0a0a0b", x: 0.5, y: 0.48, r: 9 },
-  { label: "Index", color: "#6d28d9", x: 0.24, y: 0.26, r: 7 },
-  { label: "WAL", color: "#059669", x: 0.77, y: 0.25, r: 7.5 },
-  { label: "B+Tree", color: "#0284c7", x: 0.16, y: 0.62, r: 6.5 },
-  { label: "Snapshot", color: "#d97706", x: 0.84, y: 0.6, r: 6.5 },
-  { label: "Query", color: "#6d28d9", x: 0.36, y: 0.17, r: 5.5 },
-  { label: "Planner", color: "#0a0a0b", x: 0.63, y: 0.16, r: 5.5 },
-  { label: "Buffer", color: "#0284c7", x: 0.32, y: 0.77, r: 6 },
-  { label: "Page", color: "#0a0a0b", x: 0.66, y: 0.78, r: 6 },
-  { label: "Vector", color: "#e11d48", x: 0.11, y: 0.42, r: 5 },
-  { label: "Proof", color: "#059669", x: 0.89, y: 0.41, r: 5 },
-  { label: "Edge", color: "#4338ca", x: 0.49, y: 0.84, r: 5.5 },
-];
-
-const EDGE_PAIRS: [number, number][] = [
-  [0, 1], [0, 2], [0, 3], [0, 4], [0, 7], [0, 8], [0, 11],
-  [1, 5], [5, 6], [6, 2], [1, 3], [3, 9], [9, 1],
-  [2, 4], [4, 10], [10, 2], [3, 7], [7, 11], [11, 8], [8, 4],
-  [5, 0], [6, 0], [7, 8], [1, 6],
-];
-
-/**
- * Ambient interactive topology canvas strictly for architectural hero illustration
- * (not presented as live database records). Click any node to trigger a BFS ripple.
- */
-export function InteractiveGraphStage() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
-  const nodesRef = useRef<SimNode[]>([]);
-  const edgesRef = useRef<SimEdge[]>([]);
-  const [pulseCount, setPulseCount] = useState(0);
-  const [activeLabel, setActiveLabel] = useState<string>("Click any node");
+function TopologyConnections({ selected, hops }: { selected: number; hops: Map<number, number> | null }) {
+  const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
 
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let width = 0;
-    let height = 0;
-    let raf = 0;
+    const draw = () => {
+      const { width, height } = canvas.getBoundingClientRect();
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-    const init = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(320, rect.width);
-      height = Math.max(280, rect.height);
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      if (nodesRef.current.length === 0) {
-        nodesRef.current = NODE_DEFS.map((d) => ({
-          x: d.x * width,
-          y: d.y * height,
-          vx: (Math.random() - 0.5) * 0.16,
-          vy: (Math.random() - 0.5) * 0.16,
-          r: d.r,
-          label: d.label,
-          color: d.color,
-          wave: 0,
-        }));
-        edgesRef.current = EDGE_PAIRS.map(([a, b], i) => ({
-          a,
-          b,
-          progress: (i * 0.19) % 1,
-          speed: 0.004 + (i % 4) * 0.0012,
-        }));
-      } else {
-        nodesRef.current.forEach((n, i) => {
-          n.x = NODE_DEFS[i].x * width;
-          n.y = NODE_DEFS[i].y * height;
-        });
+      for (const [a, b] of LINKS) {
+        const start = MODULES[a];
+        const end = MODULES[b];
+        const x1 = start.x * width / 100;
+        const y1 = start.y * height / 100;
+        const x2 = end.x * width / 100;
+        const y2 = end.y * height / 100;
+        const active = a === selected || b === selected;
+        const visited = hops && hops.get(a) !== hops.get(b);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.bezierCurveTo((x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2);
+        ctx.strokeStyle = active ? "#ad8cff" : visited ? "#8055c4" : "#454054";
+        ctx.lineWidth = active ? 1.5 : 1;
+        ctx.setLineDash(active || visited ? [] : [4, 5]);
+        ctx.stroke();
       }
     };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [selected, hops]);
 
-    init();
-    const ro = new ResizeObserver(init);
-    ro.observe(canvas);
+  return <canvas ref={ref} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />;
+}
 
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, width, height);
-
-      const nodes = nodesRef.current;
-      const edges = edgesRef.current;
-      const ptr = pointerRef.current;
-
-      // Subtle breathing motion & gentle pointer attraction
-      for (let i = 0; i < nodes.length; i++) {
-        const n = nodes[i];
-        const homeX = NODE_DEFS[i].x * width;
-        const homeY = NODE_DEFS[i].y * height;
-        const floatX = prefersReduced ? 0 : Math.sin(t * 0.0008 + i * 1.4) * 5;
-        const floatY = prefersReduced ? 0 : Math.cos(t * 0.0009 + i * 1.1) * 4;
-        let tx = homeX + floatX;
-        let ty = homeY + floatY;
-
-        if (ptr.active) {
-          const dx = ptr.x - n.x;
-          const dy = ptr.y - n.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 160 && dist > 1) {
-            tx += (dx / dist) * 14 * (1 - dist / 160);
-            ty += (dy / dist) * 14 * (1 - dist / 160);
-          }
-        }
-        n.x += (tx - n.x) * 0.08;
-        n.y += (ty - n.y) * 0.08;
-        n.wave = Math.max(0, n.wave - 0.018);
-      }
-
-      // Edges + travelling traversal pulse dots
-      for (const e of edges) {
-        const na = nodes[e.a];
-        const nb = nodes[e.b];
-        const boost = Math.max(na.wave, nb.wave);
-
-        ctx.beginPath();
-        ctx.moveTo(na.x, na.y);
-        ctx.lineTo(nb.x, nb.y);
-        ctx.strokeStyle =
-          boost > 0.05
-            ? `rgba(109, 40, 217, ${0.22 + boost * 0.65})`
-            : "rgba(10, 10, 11, 0.12)";
-        ctx.lineWidth = boost > 0.05 ? 1.8 : 1.1;
-        ctx.stroke();
-
-        // Directed pulse particle
-        if (!prefersReduced) {
-          e.progress = (e.progress + e.speed) % 1;
-          const px = na.x + (nb.x - na.x) * e.progress;
-          const py = na.y + (nb.y - na.y) * e.progress;
-          ctx.beginPath();
-          ctx.arc(px, py, boost > 0.1 ? 3 : 2, 0, Math.PI * 2);
-          ctx.fillStyle = boost > 0.1 ? "#7c3aed" : "rgba(10, 10, 11, 0.35)";
-          ctx.fill();
-        }
-      }
-
-      // Nodes + wave halos + crisp pill labels
-      ctx.font = '600 10px var(--font-geist-mono), ui-monospace, monospace';
-      ctx.textAlign = "center";
-      for (const n of nodes) {
-        if (n.wave > 0.02) {
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, n.r + (1 - n.wave) * 28, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(109, 40, 217, ${n.wave * 0.55})`;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        }
-
-        // Soft outer ring
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.fill();
-        ctx.strokeStyle = n.wave > 0.1 ? "rgba(109, 40, 217, 0.45)" : "rgba(10, 10, 11, 0.12)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // Core dot
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = n.color;
-        ctx.fill();
-
-        // Label badge below node
-        const lw = ctx.measureText(n.label).width + 12;
-        const lx = n.x - lw / 2;
-        const ly = n.y + n.r + 10;
-        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.strokeStyle = "rgba(10, 10, 11, 0.09)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(lx, ly, lw, 16, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#0a0a0b";
-        ctx.fillText(n.label, n.x, ly + 11.5);
-      }
-
-      raf = requestAnimationFrame(draw);
-    };
-
-    raf = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-    };
-  }, []);
-
-  const triggerRipple = (clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    const nodes = nodesRef.current;
-    let best = 0;
-    let bestDist = Infinity;
-    nodes.forEach((n, i) => {
-      const d = Math.hypot(n.x - x, n.y - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-      }
-    });
-
-    // BFS wave across connected neighbors
-    const distMap = new Map<number, number>([[best, 0]]);
-    const queue = [best];
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const curD = distMap.get(cur)!;
-      if (curD >= 3) continue;
-      for (const [a, b] of EDGE_PAIRS) {
-        const nxt = a === cur ? b : b === cur ? a : -1;
-        if (nxt !== -1 && !distMap.has(nxt)) {
-          distMap.set(nxt, curD + 1);
-          queue.push(nxt);
-        }
-      }
-    }
-    distMap.forEach((hop, idx) => {
-      window.setTimeout(() => {
-        if (nodesRef.current[idx]) {
-          nodesRef.current[idx].wave = Math.max(0.35, 1 - hop * 0.22);
-        }
-      }, hop * 110);
-    });
-    setActiveLabel(`BFS from ${nodes[best]?.label ?? "Node"}`);
-    setPulseCount((c) => c + 1);
-  };
+export function InteractiveGraphStage() {
+  const [selected, setSelected] = useState(0);
+  const [hops, setHops] = useState<Map<number, number> | null>(null);
+  const activeModule = MODULES[selected];
 
   return (
-    <div className="bg-ergo-dots relative h-[360px] w-full overflow-hidden rounded-3xl border border-zinc-200/90 bg-white shadow-[0_24px_64px_-32px_rgba(10,10,11,0.22)] md:h-[420px]">
-      <canvas
-        ref={canvasRef}
-        onPointerMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          pointerRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top, active: true };
-        }}
-        onPointerLeave={() => {
-          pointerRef.current.active = false;
-        }}
-        onClick={(e) => triggerRipple(e.clientX, e.clientY)}
-        className="h-full w-full cursor-pointer"
-        aria-label="Interactive conceptual ErgoDB architecture topology — click any node to trigger a BFS ripple"
-      />
-
-      <div className="surface-hud pointer-events-none absolute left-4 top-4 inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-zinc-700">
-        <span className="h-1.5 w-1.5 rounded-full bg-violet-600" aria-hidden />
-        Interactive Architecture Topology
+    <section className="topology-console" aria-labelledby="topology-title">
+      <header className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-5">
+        <h2 id="topology-title" className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <Workflow className="hidden size-4 text-violet-300 min-[375px]:block" aria-hidden="true" />
+          Architecture graph
+        </h2>
+        <span className="rounded-md border border-white/15 bg-white/5 px-2 py-1 font-mono text-[10px] text-zinc-300">
+          Interactive demo
+        </span>
+      </header>
+      <div className="topology-stage">
+        <div className="topology-orbits" aria-hidden="true" />
+        <TopologyConnections selected={selected} hops={hops} />
+        <span className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] tracking-wider text-zinc-400 sm:left-5">
+          {MODULES.length} modules / {LINKS.length} links
+        </span>
+        {MODULES.map(({ name, x, y, icon: Icon }, index) => {
+          const hop = hops?.get(index);
+          return (
+            <button
+              key={name}
+              type="button"
+              className="topology-node"
+              style={{ left: `${x}%`, top: `${y}%`, "--hop-delay": `${(hop ?? 0) * 120}ms` } as CSSProperties}
+              aria-pressed={selected === index}
+              onClick={() => { setSelected(index); setHops(null); }}
+            >
+              <span className="topology-node-icon">
+                {hop !== undefined && <span className="topology-pulse" aria-hidden="true" />}
+                <Icon className="size-4" aria-hidden="true" />
+              </span>
+              <span className="topology-node-label">{name}</span>
+            </button>
+          );
+        })}
       </div>
-
-      <div className="surface-hud pointer-events-none absolute bottom-4 right-4 flex items-center gap-2 rounded-xl px-3 py-1.5 font-mono text-[11px] text-zinc-700">
-        <Sparkles className="h-3.5 w-3.5 text-violet-600" />
-        <span>{activeLabel}</span>
-        {pulseCount > 0 && (
-          <span className="rounded bg-zinc-950 px-1.5 py-0.5 text-[10px] text-white tabular-nums">
-            {pulseCount}
-          </span>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-white/[0.035] px-3 py-3.5 sm:px-5">
+        <div className="min-w-0 flex-1 basis-36" aria-live="polite" aria-atomic="true">
+          <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <span className="size-1.5 rounded-full bg-violet-400" aria-hidden="true" />
+            {activeModule.name}
+          </p>
+          <p className="mt-1 max-w-[38ch] text-xs leading-relaxed text-zinc-300">
+            {hops ? `Breadth-first traversal reached ${hops.size} modules in ${Math.max(...hops.values())} hops.` : activeModule.detail}
+          </p>
+        </div>
+        <button type="button" className="topology-action" onClick={() => setHops(hops ? null : traverse(selected))}>
+          {hops ? <RotateCcw className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
+          {hops ? "Reset traversal" : "Run traversal"}
+        </button>
       </div>
-    </div>
+    </section>
   );
 }

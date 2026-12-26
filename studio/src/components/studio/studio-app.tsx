@@ -119,6 +119,9 @@ export function StudioApp() {
     setHistory(loadHistory());
 
     const params = new URLSearchParams(window.location.search);
+    const requestedScreen = NAV_ITEMS.find(({ id }) => id === params.get("view"));
+    if (requestedScreen) setScreen(requestedScreen.id);
+
     const initialQuery = params.get("q");
     if (initialQuery && initialQuery.trim().length > 0) {
       setTabs([makeTab("tab-1", "Query 1", initialQuery)]);
@@ -289,8 +292,9 @@ export function StudioApp() {
       const res = await client.query("MATCH (n) OPTIONAL MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 250;");
       setGraphNodes(res.nodes ?? []);
       setGraphEdges(res.edges ?? []);
-    } catch {
+    } catch (error) {
       setConnection("offline");
+      throw error;
     }
   }, [client]);
 
@@ -312,7 +316,10 @@ export function StudioApp() {
   }, []);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-zinc-950">
+    <div className="flex h-dvh w-full overflow-hidden bg-canvas text-zinc-950">
+      <a href="#studio-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">
+        Skip to workspace
+      </a>
       {/* Slim Left Navigation Rail (Desktop) */}
       <aside className="hidden w-[212px] shrink-0 flex-col border-r border-zinc-200 bg-white lg:flex">
         <Link
@@ -337,13 +344,14 @@ export function StudioApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setScreen(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                aria-current={active ? "page" : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-zinc-950 text-white shadow-sm"
+                    ? "bg-violet-50 text-violet-900 ring-1 ring-inset ring-violet-200"
                     : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                 }`}
               >
-                <span className={active ? "text-violet-300" : "text-zinc-500"}>{item.icon}</span>
+                <span className={active ? "text-violet-800" : "text-zinc-500"}>{item.icon}</span>
                 <span>{item.label}</span>
               </button>
             );
@@ -389,35 +397,37 @@ export function StudioApp() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] text-zinc-600 hover:border-zinc-300 sm:inline-flex"
+              aria-label="Open command palette"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs text-zinc-700 hover:border-zinc-300"
             >
               <Search className="h-3 w-3" />
-              Search
-              <KbdHint>Ctrl+K</KbdHint>
+              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline"><KbdHint>Ctrl+K</KbdHint></span>
             </button>
             <StatusBeacon state={connection} onClick={() => void refreshServerState()} />
           </div>
         </header>
 
         {/* Mobile horizontal nav */}
-        <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-1.5 lg:hidden">
+        <nav aria-label="Primary navigation" className="flex shrink-0 gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-1.5 lg:hidden">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setScreen(item.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
-                screen === item.id ? "bg-zinc-950 text-white" : "text-zinc-600"
+              aria-current={screen === item.id ? "page" : undefined}
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+                screen === item.id ? "bg-violet-50 text-violet-900 ring-1 ring-inset ring-violet-200" : "text-zinc-700"
               }`}
             >
               {item.icon}
               {item.label}
             </button>
           ))}
-        </div>
+        </nav>
 
         {/* Content Viewport */}
-        <main className="min-h-0 flex-1 overflow-auto p-4 md:p-5">
+        <main id="studio-main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-4 md:p-5">
           <AnimatePresence mode="wait">
             <motion.div
               key={screen}
@@ -510,7 +520,7 @@ export function StudioApp() {
                     setGraphEdges((prev) => prev.filter((e) => String(e.id) !== String(id)));
                     setSelectedEdge(null);
                   }}
-                  onLoadSample={() => void handleLoadSubgraph()}
+                  onLoadSample={handleLoadSubgraph}
                 />
               )}
 

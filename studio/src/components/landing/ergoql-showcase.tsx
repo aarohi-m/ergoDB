@@ -96,12 +96,15 @@ function highlightErgoQL(code: string) {
 
 export function ErgoQLShowcase() {
   const [selected, setSelected] = useState(EXAMPLES[1]);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
 
-  const copy = () => {
-    navigator.clipboard?.writeText(selected.query);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(selected.query);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
   };
 
   return (
@@ -120,9 +123,10 @@ export function ErgoQLShowcase() {
               <button
                 key={ex.id}
                 type="button"
-                onClick={() => setSelected(ex)}
+                aria-pressed={selected.id === ex.id}
+                onClick={() => { setSelected(ex); setCopyStatus("idle"); }}
                 className={cn(
-                  "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
                   selected.id === ex.id
                     ? "bg-white text-zinc-950"
                     : "text-zinc-400 hover:bg-white/10 hover:text-white",
@@ -141,10 +145,13 @@ export function ErgoQLShowcase() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-white/[0.03] px-5 py-3">
           <p className="max-w-md text-[11px] text-zinc-400">{selected.note}</p>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="onInkGhost" onClick={copy}>
-              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              {copied ? "Copied" : "Copy"}
+            <Button size="sm" variant="onInkGhost" onClick={() => void copy()}>
+              {copyStatus === "copied" ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+              {copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Retry copy" : "Copy"}
             </Button>
+            <span role="status" className="sr-only">
+              {copyStatus === "copied" ? "Query copied" : copyStatus === "failed" ? "Clipboard unavailable. Select and copy the query text." : ""}
+            </span>
             <Button size="sm" variant="onInk" asChild>
               <Link href={`/studio/?q=${encodeURIComponent(selected.query)}`}>
                 Open in Studio <ArrowRight className="h-3 w-3" />
@@ -177,8 +184,8 @@ export function ErgoQLShowcase() {
                 className={cn(
                   "flex flex-col justify-between rounded-xl border p-2.5 transition-all",
                   active
-                    ? "border-zinc-950 bg-zinc-950 text-white shadow-sm"
-                    : "border-zinc-200 bg-zinc-50 text-zinc-400",
+                    ? "border-violet-200 bg-violet-50 text-violet-950 shadow-sm"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-600",
                 )}
               >
                 <span className="font-mono text-[9px] opacity-70">0{idx + 1}</span>

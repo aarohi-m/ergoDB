@@ -84,6 +84,10 @@ body {
   outline-offset: 2px;
 }
 
+.surface-ink :focus-visible {
+  outline-color: #d8c5ff;
+}
+
 /* Tactile light-mode elevation surfaces */
 .surface-card {
   background: var(--bg-surface);
@@ -134,28 +138,19 @@ body {
   background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
 }
 
-/* Animated border beam (React Bits inspired) */
+/* One short accent sweep on elevated panels. */
 @keyframes ergo-beam {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 200% 50%;
-  }
+  from { opacity: 0; transform: translateX(-35%); }
+  to { opacity: 0.8; transform: translateX(0); }
 }
 
 .animate-ergo-beam {
-  background-size: 200% 100%;
-  animation: ergo-beam 5s linear infinite;
+  animation: ergo-beam 440ms ease-out both;
 }
 
 @keyframes ergo-marquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 
 .animate-ergo-marquee {

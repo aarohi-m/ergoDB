@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { motion } from "motion/react";
 import { ERGO_EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -73,21 +73,23 @@ export function SplitHeadline({
 }) {
   const words = text.split(" ");
   return (
-    <h1 className={cn("flex flex-wrap gap-x-[0.26em] gap-y-1", className)}>
+    <h1 className={className}>
       {words.map((word, idx) => (
-        <motion.span
-          key={`${word}-${idx}`}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.36,
-            delay: Math.min(idx, 7) * 0.045,
-            ease: ERGO_EASE,
-          }}
-          className="inline-block"
-        >
-          {word}
-        </motion.span>
+        <Fragment key={`${word}-${idx}`}>
+          {idx > 0 ? " " : null}
+          <motion.span
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.36,
+              delay: Math.min(idx, 7) * 0.045,
+              ease: ERGO_EASE,
+            }}
+            className="inline-block"
+          >
+            {word}
+          </motion.span>
+        </Fragment>
       ))}
     </h1>
   );

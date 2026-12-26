@@ -52,3 +52,21 @@ test("studio switches across all 10 screens and opens accessible command palette
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toBeHidden();
 });
+
+test("architecture graph supports keyboard traversal with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 360, height: 820 });
+  await page.goto("/");
+
+  const graph = page.getByRole("region", { name: "Architecture graph" });
+  const ergoqlNode = graph.getByRole("button", { name: "ErgoQL", exact: true });
+  await ergoqlNode.focus();
+  await page.keyboard.press("Enter");
+  await expect(ergoqlNode).toHaveAttribute("aria-pressed", "true");
+  await expect(graph.getByText(/parses graph patterns/i)).toBeVisible();
+
+  await graph.getByRole("button", { name: "Run traversal" }).click();
+  await expect(graph.getByText(/reached 7 modules/i)).toBeVisible();
+  await graph.getByRole("button", { name: "Reset traversal" }).click();
+  await expect(graph.getByText(/parses graph patterns/i)).toBeVisible();
+});

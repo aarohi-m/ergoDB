@@ -1,0 +1,156 @@
+.landing-shell {
+  width: min(100% - 2.5rem, 1240px);
+  margin-inline: auto;
+}
+
+.landing-hero {
+  background: radial-gradient(ellipse at 80% 18%, #eae0ff 0%, transparent 55%), #faf9fc;
+}
+
+.landing-hero::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background-image: radial-gradient(#6d28d933 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(115deg, transparent 14%, #000 72%, transparent);
+}
+
+.landing-skip {
+  position: fixed;
+  z-index: 60;
+  top: 0.75rem;
+  left: 0.75rem;
+  transform: translateY(-180%);
+  border-radius: 0.5rem;
+  background: white;
+  padding: 0.65rem 1rem;
+}
+
+.landing-skip:focus { transform: translateY(0); }
+.landing-main, .landing-main [id] { scroll-margin-top: 8rem; }
+
+.landing-enter {
+  animation: landing-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes landing-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.topology-console {
+  min-width: 0;
+  color: var(--text-on-ink);
+  border: 1px solid #373045;
+  border-radius: 1.35rem;
+  background: #111016;
+  box-shadow: 0 26px 60px -30px #27134b9e, 0 0 0 6px #ffffff86;
+}
+
+.topology-stage {
+  position: relative;
+  height: clamp(17.5rem, 32vw, 23rem);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 48%, #55348758, transparent 65%),
+    radial-gradient(#8f79a740 1px, transparent 1px),
+    #15121d;
+  background-size: auto, 19px 19px, auto;
+}
+
+.topology-orbits {
+  position: absolute;
+  inset: 8% 11% 12%;
+  background: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 18%, #c4a9f318 18.2% 18.6%);
+  mask-image: radial-gradient(ellipse, black 30%, transparent 68%);
+  pointer-events: none;
+}
+
+.topology-node {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  min-width: 4rem;
+  border-radius: 0.65rem;
+  transform: translate(-50%, -1.35rem);
+  cursor: pointer;
+}
+
+.topology-node-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border: 1px solid #554964;
+  border-radius: 0.85rem;
+  background: #262033;
+  color: #e9dfff;
+  transition: transform 150ms ease;
+}
+
+.topology-node-label {
+  border: 1px solid #433952;
+  border-radius: 0.4rem;
+  background: #17131f;
+  padding: 0.15rem 0.35rem;
+  color: #e7dfef;
+  font: 500 0.64rem/1.35 var(--font-mono);
+  white-space: nowrap;
+}
+
+.topology-node[aria-pressed="true"] .topology-node-icon {
+  border-color: #c5a8ff;
+  background: #6d28d9;
+  color: white;
+  box-shadow: 0 0 0 5px #a578ff26, 0 0 24px #9d64ff70;
+}
+
+.topology-node[aria-pressed="true"] .topology-node-label {
+  border-color: #8e6bc0;
+  color: white;
+}
+
+.topology-node:focus-visible, .topology-action:focus-visible { outline-color: #d8c5ff; }
+.topology-node:hover .topology-node-icon { transform: translateY(-2px); }
+
+.topology-pulse {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #d9bcff;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation: topology-pulse 480ms ease-out var(--hop-delay) both;
+}
+
+@keyframes topology-pulse {
+  0% { opacity: 0; transform: scale(0.85); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+.topology-action {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid #604a80;
+  border-radius: 0.6rem;
+  background: #36264d;
+  padding: 0.35rem 0.7rem;
+  color: #f2eaff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topology-action:hover { background: #4a326b; }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-enter, .topology-pulse { animation: none; }
+  .topology-node:hover .topology-node-icon { transform: none; }
+}
