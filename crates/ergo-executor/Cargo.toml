@@ -1,0 +1,21 @@
+[package]
+name = "ergo-executor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Pull-based ErgoQL execution engine with 3-valued logic, cancellation, memory limits, and PROFILE counters"
+
+[lints]
+workspace = true
+
+[dependencies]
+ergo-core.workspace = true
+ergo-index.workspace = true
+ergo-parser.workspace = true
+ergo-planner.workspace = true
+ergo-storage.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -8,9 +8,9 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 | --- | --- | --- | --- |
 | Phase 1 | Config, docs, and `.gitignore` (repository audit & foundation) | Complete | Pushed (`cfac621`) |
 | Phase 2 | `Cargo.toml` workspace, `ergo-core`, `ergo-storage`, integrity/compaction & storage tests | Complete | Pushed (`57d29fb`) |
-| Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Complete | Awaiting approval for Phase 4 |
-| Phase 4 | `ergo-index`, `ergo-parser`, `ergo-planner`, `ergo-executor`, ErgoQL & `EXPLAIN`/`PROFILE` | Not started | User approval required |
-| Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | Awaits Phase 4 merge |
+| Phase 3 | `ergo-transaction`, WAL, checkpoints, snapshot isolation & subprocess crash-recovery tests | Complete | Pushed (`49dd876`) |
+| Phase 4 | `ergo-index`, `ergo-parser`, `ergo-planner`, `ergo-executor`, ErgoQL & `EXPLAIN`/`PROFILE` | Complete (core vertical slice; audit fixes verified) | Ready for Phase 5 approval |
+| Phase 5 | `ergo-sdk`, `ergo-server` (REST/WS/OpenAPI), `ergo-cli` (ErgoShell + Ratatui monitor) | Not started | User approval required |
 | Phase 6 | `studio/` (ErgoDB `/` landing page + `/studio/` ErgoStudio Next.js, Monaco, Sigma.js, Recharts & Playwright E2E) | Complete (UI & static export) | Live E2E pending Phases 4–5 |
 | Phase 7 | `ergo-algorithms`, import/export, backups, Argon2id/RBAC/TLS security, Docker, CI & benchmarks | Not started | User approval required |
 | Phase 8 | FTS (BM25), exact & HNSW vector search, hybrid search, temporal `AS OF` & change streams | Not started | User approval required |
@@ -46,12 +46,13 @@ This document tracks the gated, phase-by-phase execution of ErgoDB. Per reposito
 - [x] Verified on `rustc 1.97.1` (MSVC via VS 18 Build Tools): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline -- -D warnings`, `cargo test --workspace --offline` (18/18 passed including 8-thread `Barrier` FCW race, WAL fault injection, interrupted checkpoint, non-monotonic LSN, and real subprocess `Child::kill()` recovery into `PagedStorage` + post-recovery commit & checkpoint), and `cargo build --workspace --release --offline`.
 - **Known Phase 3 limits:** Guarantees cover Snapshot Isolation (write skew possible across disjoint write sets), atomic commit at the `ergo-transaction` layer, and WAL crash recovery; binding secondary indexes (`ergo-index`) and ErgoQL execution into `ErgoDb` comes in Phases 4–5.
 
-### Phase 4: Indexing, Constraints, ErgoQL, Planner & Executor
-- Implement `ergo-index`: primary ID, label, edge-type, hash equality, paged B+Tree range, composite, vertex-centric adjacency indexes, uniqueness/required-property constraints, statistics, rebuild & consistency verifier.
-- Implement `ergo-parser`: span-tracked lexer, recursive-descent + Pratt parser, rich error diagnostics, syntax token classifier.
-- Implement `ergo-planner`: semantic analyzer, logical/physical plans, constant folding, predicate/limit pushdown, index selection, cardinality estimation, join ordering, cost-based selection, plan cache, `EXPLAIN`.
-- Implement `ergo-executor`: pull-based operators, 3-valued `NULL` logic, parameters, cooperative cancellation, memory budget, `PROFILE` real metrics.
-- Edge-case & E2E verification: full ErgoQL suite, `NULL` truth tables, cyclic variable-length path limits, `DETACH DELETE` with self-loops & parallel edges, index consistency post-rollback/recovery.
+### Phase 4: Indexing, Constraints, ErgoQL, Planner & Executor (Complete — Core Vertical Slice)
+- [x] Audited commits `9a67f90` and `f0a5dbf`; restored `crates/ergocore` -> `crates/ergo-core`, added `Cargo.toml` manifests for all 4 Phase 4 crates, wired them into the root workspace `Cargo.toml`, and aligned `ergo_core` imports.
+- [x] Implemented `ergo-parser::lexer` (comments `--`/`//`/`/* */`, single/double strings with escapes & `\u{...}`, `..` ranges, floats/exponents, `$param`, UTF-8 byte & 1-based line/column spans, sorted keyword binary search) and fixed `ast.rs` (duplicate `mode` field, `Statementbody` typo, docs) and `parser.rs` (double-headed arrow `<-[...]->` rejection, keyword property keys, multi-label `:A:B`, multi-hop, var-length `*min..max`, `OPTIONAL MATCH`, `CREATE`/`SET`/`REMOVE`/`[DETACH] DELETE`, `DROP INDEX`, `SHOW`, `BEGIN`/`COMMIT`/`ROLLBACK`, `IN`/`STARTS WITH`/`ENDS WITH`/`CONTAINS`, list/map literals, function/aggregate calls).
+- [x] Enhanced `ergo-index`: kept `LabelIndex`/`EqualityIndex`/`IndexStats` compatible; added `EdgeTypeIndex`, ordered `RangeIndex` (exact cross-type `Int`/`Float` range scans with zero precision loss past `2^53` + composite prefix lookup), `ConstraintDef::Unique`/`RequiredProperty` validation, incremental insert/update/delete maintenance, `add_index`/`drop_index`, and extended `verify()`.
+- [x] Fixed and expanded `ergo-planner` & `ergo-executor`: clean `Empty` short-circuiting, no double-counted index selectivity, `RangeSeek`, `VarLenExpand` (cycle-free BFS bounded by `max_path_hops`), `Optional` left-outer join, `Aggregate` (`COUNT(*)`/`COUNT`/`SUM`/`AVG`/`MIN`/`MAX`/`COLLECT` + mixed column order), CRUD operators (`execute_mut`), `PlanCache` with schema-epoch invalidation, expanded constant folding (bool/float/string/`IS NULL`), short-circuit `AND`/`OR`, exact `cmp_i64_f64` ordering & canonical `Int`/`Float` `DISTINCT`/`GROUP BY`, `LabelIndex`-backed `NodeScan`, `EXPLAIN` without requiring runtime params, and `PROFILE` real `storage_accesses` + `index_used`.
+- [x] Verified on `rustc 1.97.1` (MSVC via VS 18 Build Tools): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline -- -D warnings`, `cargo test --workspace --offline` (**43/43** passed: `ergo-core` 5, `ergo-storage` 6, `ergo-transaction` 7, `ergo-parser` 1, `ergo-executor` `e2e_tests` 17 + `phase4_edge_cases` 7), and `cargo build --workspace --release --offline`.
+- **Remaining Phase 4 deferred items:** on-disk B+Tree page persistence for secondary indexes; `MERGE`, `WITH`, `UNWIND`, `UNION [ALL]`, `shortestPath(...)`/`allShortestPaths(...)`, `HashJoin`/join reordering, and `ergo-transaction` wiring for `BEGIN`/`COMMIT`/`ROLLBACK` & atomic DDL (scheduled for Phase 5 `ErgoDb`).
 
 ### Phase 5: Embedded SDK, Axum Server & ErgoShell CLI/TUI
 - Implement `ergo-sdk`: unified `ErgoDb` facade binding storage, indexes, transactions, planner, executor, and telemetry.

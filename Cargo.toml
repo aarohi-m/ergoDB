@@ -1,9 +1,13 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/ergocore",
+    "crates/ergo-core",
     "crates/ergo-storage",
     "crates/ergo-transaction",
+    "crates/ergo-index",
+    "crates/ergo-parser",
+    "crates/ergo-planner",
+    "crates/ergo-executor",
 ]
 
 [workspace.package]
@@ -24,9 +28,13 @@ expect_used = "warn"
 panic = "warn"
 
 [workspace.dependencies]
-ergocore = { path = "crates/ergocore" }
+ergo-core = { path = "crates/ergo-core" }
 ergo-storage = { path = "crates/ergo-storage" }
 ergo-transaction = { path = "crates/ergo-transaction" }
+ergo-index = { path = "crates/ergo-index" }
+ergo-parser = { path = "crates/ergo-parser" }
+ergo-planner = { path = "crates/ergo-planner" }
+ergo-executor = { path = "crates/ergo-executor" }
 
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }

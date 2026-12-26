@@ -1,22 +1,21 @@
-
 //! e2e tests.
 #![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
- 
+
 use std::collections::BTreeMap;
- 
+
+use ergo_core::{ErgoError, IndexDef, IndexKind, NodeId, Result, TxnId, Value};
 use ergo_executor::{CancelToken, ExecOptions, execute};
 use ergo_index::IndexSet;
 use ergo_parser::parse;
 use ergo_planner::{Prepared, prepare};
 use ergo_storage::{InMemoryStorage, StorageBackend};
-use ergocore::{ErgoError, IndexDef, IndexKind, NodeId, Result, TxnId, Value};
- 
+
 struct Db {
     s: InMemoryStorage,
     defs: Vec<IndexDef>,
     idx: IndexSet,
 }
- 
+
 impl Db {
     fn new(defs_spec: &[(&str, &str, &[&str], bool)]) -> Result<Self> {
         let s = InMemoryStorage::new();
@@ -41,7 +40,7 @@ impl Db {
         let idx = IndexSet::rebuild(&s, &defs)?;
         Ok(Self { s, defs, idx })
     }
- 
+
     fn node(&self, label: &str, props: &[(&str, Value)]) -> Result<NodeId> {
         let l = self.s.get_or_create_label(label)?;
         let mut map = BTreeMap::new();
@@ -50,23 +49,23 @@ impl Db {
         }
         Ok(self.s.create_node(vec![l], map, TxnId(1))?.id)
     }
- 
+
     fn edge(&self, a: NodeId, b: NodeId, ty: &str) -> Result<()> {
         let t = self.s.get_or_create_rel_type(ty)?;
         self.s
             .create_edge(a, b, t, None, BTreeMap::new(), TxnId(1))?;
         Ok(())
     }
- 
+
     fn refresh(&mut self) -> Result<()> {
         self.idx = IndexSet::rebuild(&self.s, &self.defs)?;
         Ok(())
     }
- 
+
     fn run(&self, src: &str) -> Result<ergo_executor::QueryResult> {
         self.run_with(src, BTreeMap::new())
     }
- 
+
     fn run_with(
         &self,
         src: &str,
@@ -83,7 +82,7 @@ impl Db {
         execute(&plan, &self.s, &self.idx, &opts)
     }
 }
- 
+
 fn names(r: &ergo_executor::QueryResult, col: usize) -> Vec<String> {
     let mut v: Vec<String> = r
         .rows
@@ -98,7 +97,7 @@ fn names(r: &ergo_executor::QueryResult, col: usize) -> Vec<String> {
     v.sort();
     v
 }
- 
+
 fn people() -> Result<Db> {
     let db = Db::new(&[("person_name", "Person", &["name"], false)])?;
     db.node(
@@ -119,7 +118,7 @@ fn people() -> Result<Db> {
     db.refresh()?;
     Ok(db)
 }
- 
+
 #[test]
 fn scan_with_where_and_projection() -> Result<()> {
     let db = people()?;
@@ -127,7 +126,7 @@ fn scan_with_where_and_projection() -> Result<()> {
     assert_eq!(names(&r, 0), vec!["Alice", "Bob"]);
     Ok(())
 }
- 
+
 #[test]
 fn null_predicate_drops_row_under_where() -> Result<()> {
     let db = people()?;
@@ -141,7 +140,7 @@ fn null_predicate_drops_row_under_where() -> Result<()> {
     assert_eq!(names(&r, 0), vec!["Cy"]);
     Ok(())
 }
- 
+
 #[test]
 fn three_valued_logic_truth_table() -> Result<()> {
     let db = people()?;
@@ -154,7 +153,7 @@ fn three_valued_logic_truth_table() -> Result<()> {
     assert!(r.rows.is_empty());
     Ok(())
 }
- 
+
 #[test]
 fn index_seek_matches_label_scan() -> Result<()> {
     let db = people()?;
@@ -164,7 +163,7 @@ fn index_seek_matches_label_scan() -> Result<()> {
     assert_eq!(via_index.rows.len(), 1);
     Ok(())
 }
- 
+
 #[test]
 fn index_seek_matches_int_float_equivalence() -> Result<()> {
     let db = Db::new(&[("item_code", "Item", &["code"], false)])?;
@@ -179,7 +178,7 @@ fn index_seek_matches_int_float_equivalence() -> Result<()> {
     assert_eq!(seek.rows.len(), 2);
     Ok(())
 }
- 
+
 #[test]
 fn null_key_never_matches_index() -> Result<()> {
     let db = people()?;
@@ -187,14 +186,15 @@ fn null_key_never_matches_index() -> Result<()> {
     assert!(r.rows.is_empty());
     Ok(())
 }
- 
+
 #[test]
 fn hop_directions_and_self_loops() -> Result<()> {
-    let db = Db::new(&[])?;
+    let mut db = Db::new(&[])?;
     let a = db.node("P", &[("n", Value::string("a"))])?;
     let b = db.node("P", &[("n", Value::string("b"))])?;
     db.edge(a, b, "K")?;
     db.edge(a, a, "K")?; // self-loop
+    db.refresh()?;
     let out = db.run("MATCH (x:P)-[:K]->(y:P) RETURN x.n, y.n")?;
     assert_eq!(out.rows.len(), 2);
     let inc = db.run("MATCH (x:P)<-[:K]-(y:P) RETURN x.n, y.n")?;
@@ -208,19 +208,20 @@ fn hop_directions_and_self_loops() -> Result<()> {
     );
     Ok(())
 }
- 
+
 #[test]
 fn parallel_edges_yield_one_row_each() -> Result<()> {
-    let db = Db::new(&[])?;
+    let mut db = Db::new(&[])?;
     let a = db.node("P", &[("n", Value::string("a"))])?;
     let b = db.node("P", &[("n", Value::string("b"))])?;
     db.edge(a, b, "K")?;
     db.edge(a, b, "K")?;
+    db.refresh()?;
     let r = db.run("MATCH (x:P)-[r:K]->(y:P) RETURN r")?;
     assert_eq!(r.rows.len(), 2);
     Ok(())
 }
- 
+
 #[test]
 fn order_by_nulls_last_then_desc_and_paging() -> Result<()> {
     let db = people()?;
@@ -236,13 +237,14 @@ fn order_by_nulls_last_then_desc_and_paging() -> Result<()> {
     assert_eq!(desc.rows, vec![vec![Value::string("Bob")]]);
     Ok(())
 }
- 
+
 #[test]
 fn distinct_removes_duplicates() -> Result<()> {
-    let db = Db::new(&[])?;
+    let mut db = Db::new(&[])?;
     db.node("P", &[("c", Value::string("x"))])?;
     db.node("P", &[("c", Value::string("x"))])?;
     db.node("P", &[("c", Value::string("y"))])?;
+    db.refresh()?;
     let r = db.run("MATCH (p:P) RETURN DISTINCT p.c ORDER BY p.c")?;
     assert_eq!(
         r.rows,
@@ -250,7 +252,7 @@ fn distinct_removes_duplicates() -> Result<()> {
     );
     Ok(())
 }
- 
+
 #[test]
 fn parameters_required_and_bound() -> Result<()> {
     let db = people()?;
@@ -267,7 +269,7 @@ fn parameters_required_and_bound() -> Result<()> {
     assert_eq!(names(&r, 0), vec!["Bob"]);
     Ok(())
 }
- 
+
 #[test]
 fn explain_does_not_execute_and_profile_reports_metrics() -> Result<()> {
     let db = people()?;
@@ -280,14 +282,14 @@ fn explain_does_not_execute_and_profile_reports_metrics() -> Result<()> {
     assert!(profile.iter().any(|o| o.operator.starts_with("NodeScan")));
     Ok(())
 }
- 
+
 #[test]
 fn unknown_label_returns_empty_result() -> Result<()> {
     let db = people()?;
     assert!(db.run("MATCH (x:Ghost) RETURN x")?.rows.is_empty());
     Ok(())
 }
- 
+
 #[test]
 fn division_by_zero_is_an_error() -> Result<()> {
     let db = people()?;
@@ -297,7 +299,7 @@ fn division_by_zero_is_an_error() -> Result<()> {
     assert!(matches!(err, ErgoError::InvalidInput(ref m) if m.contains("division by zero")));
     Ok(())
 }
- 
+
 #[test]
 fn cancellation_stops_execution() -> Result<()> {
     let db = people()?;
@@ -315,7 +317,7 @@ fn cancellation_stops_execution() -> Result<()> {
     assert!(matches!(err, ErgoError::Cancelled));
     Ok(())
 }
- 
+
 #[test]
 fn memory_budget_limits_blocking_operators() -> Result<()> {
     let db = people()?;
@@ -331,7 +333,7 @@ fn memory_budget_limits_blocking_operators() -> Result<()> {
     assert!(matches!(err, ErgoError::CapacityExceeded(_)));
     Ok(())
 }
- 
+
 #[test]
 fn index_rebuild_reflects_new_writes() -> Result<()> {
     let mut db = people()?;

@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bytes::BytesMut;
 use chrono::{NaiveDate, TimeZone, Utc};
-use ergocore::{DbConfig, ErrorCode, MAX_VALUE_DEPTH, SourceSpan, Value};
+use ergo_core::{DbConfig, ErrorCode, MAX_VALUE_DEPTH, SourceSpan, Value};
 use proptest::prelude::*;
 
 fn hash_of(v: &Value) -> u64 {

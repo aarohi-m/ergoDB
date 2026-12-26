@@ -1,0 +1,18 @@
+[package]
+name = "ergo-planner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Semantic analysis, logical/physical planning, constant folding, pushdown, index selection, and plan cache for ErgoQL"
+
+[lints]
+workspace = true
+
+[dependencies]
+ergo-core.workspace = true
+ergo-index.workspace = true
+ergo-parser.workspace = true
+ergo-storage.workspace = true
+parking_lot.workspace = true

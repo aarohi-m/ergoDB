@@ -1,0 +1,14 @@
+[package]
+name = "ergo-parser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Span-tracked ErgoQL lexer, AST, and recursive-descent Pratt parser for ErgoDB"
+
+[lints]
+workspace = true
+
+[dependencies]
+ergo-core.workspace = true

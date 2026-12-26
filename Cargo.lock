@@ -160,13 +160,65 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "ergo-core"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "ergo-executor"
+version = "0.1.0"
+dependencies = [
+ "ergo-core",
+ "ergo-index",
+ "ergo-parser",
+ "ergo-planner",
+ "ergo-storage",
+ "tempfile",
+]
+
+[[package]]
+name = "ergo-index"
+version = "0.1.0"
+dependencies = [
+ "ergo-core",
+ "ergo-storage",
+ "proptest",
+ "tempfile",
+]
+
+[[package]]
+name = "ergo-parser"
+version = "0.1.0"
+dependencies = [
+ "ergo-core",
+]
+
+[[package]]
+name = "ergo-planner"
+version = "0.1.0"
+dependencies = [
+ "ergo-core",
+ "ergo-index",
+ "ergo-parser",
+ "ergo-storage",
+ "parking_lot",
+]
+
+[[package]]
 name = "ergo-storage"
 version = "0.1.0"
 dependencies = [
  "bytes",
  "chrono",
  "crc32fast",
- "ergocore",
+ "ergo-core",
  "parking_lot",
  "proptest",
  "serde",
@@ -182,24 +234,12 @@ dependencies = [
  "bytes",
  "chrono",
  "crc32fast",
+ "ergo-core",
  "ergo-storage",
- "ergocore",
  "parking_lot",
  "serde",
  "tempfile",
  "tracing",
-]
-
-[[package]]
-name = "ergocore"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "chrono",
- "proptest",
- "serde",
- "serde_json",
- "thiserror",
 ]
 
 [[package]]
