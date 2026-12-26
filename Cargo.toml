@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/ergo-core",
+    "crates/ergocore",
     "crates/ergo-storage",
     "crates/ergo-transaction",
 ]
@@ -24,7 +24,7 @@ expect_used = "warn"
 panic = "warn"
 
 [workspace.dependencies]
-ergo-core = { path = "crates/ergo-core" }
+ergocore = { path = "crates/ergocore" }
 ergo-storage = { path = "crates/ergo-storage" }
 ergo-transaction = { path = "crates/ergo-transaction" }
 
